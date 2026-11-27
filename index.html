@@ -502,28 +502,6 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
   </div>
 </div>
 
-<!-- MODAL: BACKUP -->
-<div class="modal-overlay" id="modal-backup">
-  <div class="modal">
-    <div class="modal-handle"></div>
-    <div class="modal-header">
-      <div class="modal-title">Backup & Ripristino</div>
-      <div class="btn-icon" onclick="closeModal('modal-backup')">✕</div>
-    </div>
-    <div class="modal-body">
-      <p style="color:var(--muted);font-size:13px;margin-bottom:16px;line-height:1.6">Esporta il database in un file JSON. Puoi importarlo su un altro dispositivo o per ripristinare i dati. <strong style="color:var(--text)">I dati rimangono sempre sul tuo dispositivo.</strong></p>
-      <button class="btn btn-primary btn-full" onclick="exportDB()" style="margin-bottom:10px">⬇️ Esporta Database</button>
-      <div style="border-top:1px solid var(--border);margin:16px 0;"></div>
-      <label class="form-label">Importa Database</label>
-      <div class="file-upload-area" onclick="document.getElementById('import-file').click()" style="margin-bottom:10px">
-        <div>📂 Seleziona file JSON</div>
-        <input type="file" id="import-file" accept=".json" onchange="importDB(event)" style="display:none">
-      </div>
-      <p style="color:var(--danger);font-size:12px">⚠️ L'importazione sovrascrive tutti i dati esistenti.</p>
-    </div>
-  </div>
-</div>
-
 <!-- MODAL: CONFIRM -->
 <div class="modal-overlay" id="modal-confirm">
   <div class="modal">
@@ -593,7 +571,7 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(-
         <label class="form-label">Importa Database</label>
         <div class="file-upload-area" onclick="document.getElementById('import-file').click()" style="margin-bottom:8px">
           <div>📂 Seleziona file JSON</div>
-          <input type="file" id="import-file" accept=".json" onchange="importDB(event)" style="display:none">
+          <input type="file" id="import-file" onchange="importDB(event)" style="display:none">
         </div>
         <p style="color:var(--danger);font-size:12px">⚠️ L'importazione sovrascrive tutti i dati esistenti.</p>
       </div>
@@ -1363,7 +1341,6 @@ async function exportPDF() {
 // ============================================================
 // BACKUP / RESTORE
 // ============================================================
-function openBackupModal() { openModal('modal-backup'); }
 function exportDB() {
   const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
@@ -1375,13 +1352,19 @@ function exportDB() {
 function importDB(event) {
   const file=event.target.files[0]; if(!file) return;
   const reader=new FileReader();
+  reader.onerror=()=>toast('Impossibile leggere il file','var(--danger)');
   reader.onload=e=>{
     try {
-      const imp=JSON.parse(e.target.result);
-      if(!imp.vehicles||!imp.logs) throw new Error();
-      db=imp; saveDB(db); closeModal('modal-backup');
-      renderDashboard(); toast('Database importato ✓','var(--success)');
-    } catch { toast('File non valido','var(--danger)'); }
+      let txt=String(e.target.result||'').replace(/^\uFEFF/,'').trim();
+      let imp;
+      try { imp=JSON.parse(txt); }
+      catch(err) { throw new Error('JSON non valido: '+err.message); }
+      if(!Array.isArray(imp.vehicles)||!Array.isArray(imp.logs)) throw new Error('mancano "vehicles" o "logs"');
+      db=imp; saveDB(db);
+      closeModal('modal-settings');
+      showScreen('dashboard');
+      toast(`Importati ${imp.vehicles.length} mezzi e ${imp.logs.length} log ✓`,'var(--success)');
+    } catch(err) { toast('Errore: '+err.message,'var(--danger)'); }
     event.target.value='';
   };
   reader.readAsText(file);
